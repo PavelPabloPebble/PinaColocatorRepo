@@ -5,6 +5,9 @@ const statusMsg    = document.getElementById('status-msg');
 const resultsList  = document.getElementById('results-list');
 const resultsTitle = document.getElementById('results-title');
 const noResults    = document.getElementById('no-results');
+const placeForm    = document.getElementById('place-form');
+const placeInput   = document.getElementById('place-input');
+const placeBtn     = document.getElementById('place-btn');
 const radiusSelect = document.getElementById('radius-select');
 
 const SEARCH_TEXT = 'piña colada cocktails';
@@ -12,9 +15,12 @@ const MAX_RESULTS = 20; // Google's limit per search
 
 let map;
 let infoWindow;
-let userMarker = null;
+let centerMarker = null;
 let barMarkers = [];
 let keyRejected = false;
+
+// An error whose message is ready to show as is
+class UserError extends Error {}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function setStatus(msg, isError = false) {
@@ -22,8 +28,13 @@ function setStatus(msg, isError = false) {
   statusMsg.className = 'status-msg' + (isError ? ' error' : '');
 }
 
+function setButtonsDisabled(disabled) {
+  locateBtn.disabled = disabled;
+  placeBtn.disabled = disabled;
+}
+
 function setLoading(loading) {
-  locateBtn.disabled = loading || keyRejected;
+  setButtonsDisabled(loading || keyRejected);
   locateBtn.innerHTML = loading
     ? '<span class="spinner"></span><span>Searching…</span>'
     : '<span class="btn-icon">📍</span><span>Find Piña Coladas Near Me!</span>';
@@ -78,7 +89,7 @@ function loadGoogleMaps() {
 // Google calls this by name when it refuses the key
 window.gm_authFailure = () => {
   keyRejected = true;
-  locateBtn.disabled = true;
+  setButtonsDisabled(true);
   setStatus('Google refused the key. Check that billing is on, Maps JavaScript API is enabled, and the key allows this website address.', true);
 };
 
@@ -212,12 +223,34 @@ function renderResults(results, center) {
 }
 
 // ── Main flow ─────────────────────────────────────────────────────────────────
-async function locate() {
+async function runSearch(findCenter) {
   setLoading(true);
   clearResults();
-  setStatus('Getting your location…');
+  try {
+    const { center, title, near } = await findCenter();
 
-  let center;
+    if (centerMarker) centerMarker.map = null;
+    centerMarker = addMarker(center, '📍', title);
+    map.setCenter(center);
+    map.setZoom(14);
+
+    setStatus('Searching for piña coladas…');
+    const results = await searchPlaces(center, Number(radiusSelect.value));
+    renderResults(results, center);
+    setStatus(results.length > 0
+      ? `Found ${results.length} spot${results.length !== 1 ? 's' : ''} near ${near} — time for a Piña Colada! 🍹`
+      : `No spots found near ${near}. Try increasing the search radius.`);
+  } catch (err) {
+    console.error(err);
+    setStatus(err instanceof UserError
+      ? err.message
+      : `Google search failed. Check that Places API (New) is enabled and today's search limit isn't used up. (${err.message})`, true);
+  }
+  setLoading(false);
+}
+
+async function findMyLocation() {
+  setStatus('Getting your location…');
   try {
     const { coords } = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -225,34 +258,29 @@ async function locate() {
         timeout: 10000,
       });
     });
-    center = { lat: coords.latitude, lng: coords.longitude };
+    return { center: { lat: coords.latitude, lng: coords.longitude }, title: 'You are here', near: 'you' };
   } catch {
-    setStatus('Could not get your location. Please allow location access and try again.', true);
-    setLoading(false);
-    return;
+    throw new UserError('Could not get your location. Allow location access and try again, or type a place instead.');
   }
+}
 
-  if (userMarker) userMarker.map = null;
-  userMarker = addMarker(center, '📍', 'You are here');
-  map.setCenter(center);
-  map.setZoom(14);
-
-  setStatus('Searching for piña coladas…');
-  try {
-    const results = await searchPlaces(center, Number(radiusSelect.value));
-    renderResults(results, center);
-    setStatus(results.length > 0
-      ? `Found ${results.length} spot${results.length !== 1 ? 's' : ''} — time for a Piña Colada! 🍹`
-      : 'No spots found. Try increasing the search radius.');
-  } catch (err) {
-    console.error(err);
-    setStatus(`Google search failed. Check that Places API (New) is enabled and today's search limit isn't used up. (${err.message})`, true);
+async function findTypedPlace(text) {
+  setStatus(`Looking up “${text}”…`);
+  const { places } = await google.maps.places.Place.searchByText({
+    textQuery: text,
+    fields: ['location', 'formattedAddress'],
+    maxResultCount: 1,
+  });
+  const place = places[0];
+  if (!place?.location) {
+    throw new UserError(`Could not find “${text}”. Check the spelling or add the country.`);
   }
-  setLoading(false);
+  const name = place.formattedAddress || text;
+  return { center: { lat: place.location.lat(), lng: place.location.lng() }, title: name, near: name };
 }
 
 async function start() {
-  locateBtn.disabled = true;
+  setButtonsDisabled(true);
   if (!GOOGLE_MAPS_API_KEY) {
     setStatus('Almost ready! Add your Google Maps key to config.js to switch the app on.', true);
     return;
@@ -271,8 +299,13 @@ async function start() {
     mapTypeControl: false,
   });
   infoWindow = new google.maps.InfoWindow();
-  locateBtn.disabled = keyRejected;
+  setButtonsDisabled(keyRejected);
 }
 
-locateBtn.addEventListener('click', locate);
+locateBtn.addEventListener('click', () => runSearch(findMyLocation));
+placeForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = placeInput.value.trim();
+  if (text) runSearch(() => findTypedPlace(text));
+});
 start();
