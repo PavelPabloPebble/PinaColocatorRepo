@@ -104,13 +104,13 @@ function mapsLink(lat, lon, name) {
 // ── Overpass API query ────────────────────────────────────────────────────────
 async function fetchNearbyBars(lat, lon, radiusMeters) {
   const query = `
-    [out:json][timeout:20];
+    [out:json][timeout:30];
     (
-      node["amenity"~"^(bar|pub|nightclub)$"](around:${radiusMeters},${lat},${lon});
-      node["amenity"="restaurant"]["cuisine"~"cocktail|tropical|caribbean",i](around:${radiusMeters},${lat},${lon});
-      node["amenity"="cafe"]["drink:cocktail"="yes"](around:${radiusMeters},${lat},${lon});
+      nwr["amenity"~"^(bar|pub|nightclub)$"](around:${radiusMeters},${lat},${lon});
+      nwr["amenity"="restaurant"]["cuisine"~"cocktail|tropical|caribbean",i](around:${radiusMeters},${lat},${lon});
+      nwr["amenity"="cafe"]["drink:cocktail"="yes"](around:${radiusMeters},${lat},${lon});
     );
-    out body;
+    out center;
   `.trim();
 
   const url = 'https://overpass-api.de/api/interpreter';
@@ -121,7 +121,9 @@ async function fetchNearbyBars(lat, lon, radiusMeters) {
 
   if (!response.ok) throw new Error('Overpass API error');
   const data = await response.json();
-  return data.elements || [];
+  // Overpass reports timeouts as a 200 response with a "remark" and missing results
+  if (data.remark && !data.elements?.length) throw new Error(data.remark);
+  return data.elements.map(el => ({ ...el, ...el.center }));
 }
 
 // ── Render results ────────────────────────────────────────────────────────────
@@ -224,7 +226,7 @@ async function locate() {
   try {
     places = await fetchNearbyBars(lat, lon, radius);
   } catch (err) {
-    setStatus('Search failed. Check your internet connection and try again.', true);
+    setStatus('The bar search is busy or unreachable. Wait a minute and try again, or pick a smaller radius.', true);
     setLoading(false);
     return;
   }
