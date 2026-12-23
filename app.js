@@ -100,6 +100,26 @@ function openInfo(marker, title, detail) {
   infoWindow.open({ map, anchor: marker });
 }
 
+// Google's own Place.isOpen() only exists in the beta version of the Maps API
+function isOpenNow({ regularOpeningHours, utcOffsetMinutes }, now = new Date()) {
+  const periods = regularOpeningHours?.periods;
+  if (!periods?.length || utcOffsetMinutes == null) return undefined;
+
+  const WEEK = 7 * 24 * 60;
+  const local = new Date(now.getTime() + utcOffsetMinutes * 60000);
+  const minuteOfWeek = t => (t.day * 24 + t.hour) * 60 + t.minute;
+  const current = minuteOfWeek({
+    day: local.getUTCDay(), hour: local.getUTCHours(), minute: local.getUTCMinutes(),
+  });
+
+  return periods.some(({ open, close }) => {
+    if (!close) return true; // open 24 hours
+    const start = minuteOfWeek(open);
+    const length = (minuteOfWeek(close) - start + WEEK) % WEEK;
+    return (current - start + WEEK) % WEEK < length;
+  });
+}
+
 async function searchPlaces(center, radiusMeters) {
   const { places } = await google.maps.places.Place.searchByText({
     textQuery: SEARCH_TEXT,
@@ -109,14 +129,14 @@ async function searchPlaces(center, radiusMeters) {
     maxResultCount: MAX_RESULTS,
   });
 
-  const results = await Promise.all(places
+  const results = places
     .filter(place => place.location && place.businessStatus !== 'CLOSED_PERMANENTLY')
-    .map(async place => ({
+    .map(place => ({
       place,
       name: place.displayName || 'Unnamed Venue',
       distance: haversineMeters(center.lat, center.lng, place.location.lat(), place.location.lng()),
-      isOpen: await place.isOpen(),
-    })));
+      isOpen: isOpenNow(place),
+    }));
 
   // The search area is a square, so trim its corners
   return results
