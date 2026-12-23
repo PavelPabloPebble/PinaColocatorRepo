@@ -1,54 +1,20 @@
 'use strict';
 
-// ── DOM refs ──────────────────────────────────────────────────────────────────
 const locateBtn    = document.getElementById('locate-btn');
-const btnLabel     = document.getElementById('btn-label');
 const statusMsg    = document.getElementById('status-msg');
 const resultsList  = document.getElementById('results-list');
 const resultsTitle = document.getElementById('results-title');
 const noResults    = document.getElementById('no-results');
 const radiusSelect = document.getElementById('radius-select');
 
-// ── Leaflet map setup ─────────────────────────────────────────────────────────
-const map = L.map('map', { zoomControl: true }).setView([20, 0], 2);
+const SEARCH_TEXT = 'piña colada cocktails';
+const MAX_RESULTS = 20; // Google's limit per search
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  maxZoom: 19,
-}).addTo(map);
-
-// Custom pineapple-style marker for the user
-const userIcon = L.divIcon({
-  html: '<div class="user-marker">📍</div>',
-  className: '',
-  iconSize: [32, 32],
-  iconAnchor: [16, 32],
-});
-
-// Cocktail glass marker for bars
-const barIcon = L.divIcon({
-  html: '<div class="bar-marker">🍹</div>',
-  className: '',
-  iconSize: [32, 32],
-  iconAnchor: [16, 32],
-});
-
-// Inject marker styles
-const markerStyle = document.createElement('style');
-markerStyle.textContent = `
-  .user-marker, .bar-marker {
-    font-size: 1.7rem;
-    line-height: 1;
-    filter: drop-shadow(1px 2px 2px rgba(0,0,0,.3));
-  }
-`;
-document.head.appendChild(markerStyle);
-
+let map;
+let infoWindow;
 let userMarker = null;
-const barMarkers = [];
-
-// ── State ─────────────────────────────────────────────────────────────────────
-let searching = false;
+let barMarkers = [];
+let keyRejected = false;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function setStatus(msg, isError = false) {
@@ -57,14 +23,10 @@ function setStatus(msg, isError = false) {
 }
 
 function setLoading(loading) {
-  searching = loading;
-  locateBtn.disabled = loading;
-  if (loading) {
-    btnLabel.textContent = 'Searching…';
-    locateBtn.innerHTML = '<span class="spinner"></span><span id="btn-label">Searching…</span>';
-  } else {
-    locateBtn.innerHTML = '<span class="btn-icon">📍</span><span id="btn-label">Find Piña Coladas Near Me!</span>';
-  }
+  locateBtn.disabled = loading || keyRejected;
+  locateBtn.innerHTML = loading
+    ? '<span class="spinner"></span><span>Searching…</span>'
+    : '<span class="btn-icon">📍</span><span>Find Piña Coladas Near Me!</span>';
 }
 
 function haversineMeters(lat1, lon1, lat2, lon2) {
@@ -82,174 +44,215 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-function clearBarMarkers() {
-  barMarkers.forEach(m => map.removeLayer(m));
-  barMarkers.length = 0;
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
-function placeTypeLabel(tags) {
-  if (tags.amenity === 'bar')        return 'bar';
-  if (tags.amenity === 'pub')        return 'pub';
-  if (tags.amenity === 'restaurant') return 'restaurant';
-  if (tags.amenity === 'cafe')       return 'café';
-  if (tags.amenity === 'nightclub')  return 'nightclub';
-  return tags.amenity || 'venue';
+function boundsAround({ lat, lng }, radiusMeters) {
+  const dLat = radiusMeters / 111320;
+  const dLng = dLat / Math.cos(lat * Math.PI / 180);
+  return { north: lat + dLat, south: lat - dLat, east: lng + dLng, west: lng - dLng };
 }
 
-function mapsLink(lat, lon, name) {
-  const q = encodeURIComponent(name || `${lat},${lon}`);
-  return `https://www.google.com/maps/search/?api=1&query=${q}&query_place_id=`;
+// ── Google Maps ───────────────────────────────────────────────────────────────
+function loadGoogleMaps() {
+  return new Promise((resolve, reject) => {
+    window.onGoogleMapsReady = resolve;
+    const params = new URLSearchParams({
+      key: GOOGLE_MAPS_API_KEY,
+      v: 'weekly',
+      loading: 'async',
+      libraries: 'marker,places',
+      callback: 'onGoogleMapsReady',
+    });
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?${params}`;
+    script.onerror = () => reject(new Error('Google Maps did not load'));
+    document.head.appendChild(script);
+  });
 }
 
-// ── Overpass API query ────────────────────────────────────────────────────────
-async function fetchNearbyBars(lat, lon, radiusMeters) {
-  const query = `
-    [out:json][timeout:30];
-    (
-      nwr["amenity"~"^(bar|pub|nightclub)$"](around:${radiusMeters},${lat},${lon});
-      nwr["amenity"="restaurant"]["cuisine"~"cocktail|tropical|caribbean",i](around:${radiusMeters},${lat},${lon});
-      nwr["amenity"="cafe"]["drink:cocktail"="yes"](around:${radiusMeters},${lat},${lon});
-    );
-    out center;
-  `.trim();
+// Google calls this by name when it refuses the key
+window.gm_authFailure = () => {
+  keyRejected = true;
+  locateBtn.disabled = true;
+  setStatus('Google refused the key. Check that billing is on, Maps JavaScript API is enabled, and the key allows this website address.', true);
+};
 
-  const url = 'https://overpass-api.de/api/interpreter';
-  const response = await fetch(url, {
-    method: 'POST',
-    body: query,
+function addMarker(position, emoji, title) {
+  return new google.maps.marker.AdvancedMarkerElement({
+    map,
+    position,
+    title,
+    content: el('div', 'map-marker', emoji),
+    gmpClickable: true,
+  });
+}
+
+function openInfo(marker, title, detail) {
+  const box = el('div', 'map-info');
+  box.append(el('strong', '', title));
+  if (detail) box.append(el('div', '', detail));
+  infoWindow.setContent(box);
+  infoWindow.open({ map, anchor: marker });
+}
+
+async function searchPlaces(center, radiusMeters) {
+  const { places } = await google.maps.places.Place.searchByText({
+    textQuery: SEARCH_TEXT,
+    fields: ['displayName', 'location', 'primaryTypeDisplayName', 'rating',
+             'userRatingCount', 'businessStatus', 'regularOpeningHours', 'utcOffsetMinutes'],
+    locationRestriction: boundsAround(center, radiusMeters),
+    maxResultCount: MAX_RESULTS,
   });
 
-  if (!response.ok) throw new Error('Overpass API error');
-  const data = await response.json();
-  // Overpass reports timeouts as a 200 response with a "remark" and missing results
-  if (data.remark && !data.elements?.length) throw new Error(data.remark);
-  return data.elements.map(el => ({ ...el, ...el.center }));
+  const results = await Promise.all(places
+    .filter(place => place.location && place.businessStatus !== 'CLOSED_PERMANENTLY')
+    .map(async place => ({
+      place,
+      name: place.displayName || 'Unnamed Venue',
+      distance: haversineMeters(center.lat, center.lng, place.location.lat(), place.location.lng()),
+      isOpen: await place.isOpen(),
+    })));
+
+  // The search area is a square, so trim its corners
+  return results
+    .filter(r => r.distance <= radiusMeters)
+    .sort((a, b) => a.distance - b.distance);
 }
 
 // ── Render results ────────────────────────────────────────────────────────────
-function renderResults(places, userLat, userLon) {
-  resultsList.innerHTML = '';
-  clearBarMarkers();
+function clearResults() {
+  resultsList.replaceChildren();
+  barMarkers.forEach(m => { m.map = null; });
+  barMarkers = [];
+  infoWindow.close();
+  resultsTitle.classList.add('hidden');
+  noResults.classList.add('hidden');
+}
 
-  if (places.length === 0) {
-    resultsTitle.classList.add('hidden');
+function renderCard({ place, name, distance, isOpen }) {
+  const meta = el('div', 'card-meta');
+  meta.append(el('span', 'card-distance', formatDistance(distance)));
+  if (place.primaryTypeDisplayName) meta.append(el('span', 'card-type', place.primaryTypeDisplayName));
+  if (place.rating) meta.append(el('span', '', `⭐ ${place.rating} (${place.userRatingCount})`));
+  if (isOpen !== undefined) {
+    meta.append(el('span', isOpen ? 'card-open' : 'card-closed', isOpen ? 'Open now' : 'Closed now'));
+  }
+
+  const directions = el('a', 'card-directions', '↗ Get directions');
+  directions.href = 'https://www.google.com/maps/dir/?' + new URLSearchParams({
+    api: '1',
+    destination: name,
+    destination_place_id: place.id,
+  });
+  directions.target = '_blank';
+  directions.rel = 'noopener';
+
+  const body = el('div', 'card-body');
+  body.append(el('div', 'card-name', name), meta, directions);
+  const card = el('div', 'result-card');
+  card.append(el('div', 'card-icon', '🍹'), body);
+  return card;
+}
+
+function renderResults(results, center) {
+  if (results.length === 0) {
     noResults.classList.remove('hidden');
     return;
   }
-
-  noResults.classList.add('hidden');
   resultsTitle.classList.remove('hidden');
 
-  // Sort by distance
-  places.sort((a, b) => a._dist - b._dist);
+  const bounds = new google.maps.LatLngBounds();
+  bounds.extend(center);
 
-  places.forEach((place, i) => {
-    const name = place.tags.name || 'Unnamed Venue';
-    const dist = formatDistance(place._dist);
-    const type = placeTypeLabel(place.tags);
-    const lat  = place.lat;
-    const lon  = place.lon;
-
-    // Map marker
-    const marker = L.marker([lat, lon], { icon: barIcon }).addTo(map);
-    marker.bindPopup(`<strong>${escHtml(name)}</strong><br>${dist} away`);
+  results.forEach(result => {
+    const { place, name, distance } = result;
+    const marker = addMarker(place.location, '🍹', name);
+    const showInfo = () => openInfo(marker, name, `${formatDistance(distance)} away`);
+    marker.addEventListener('gmp-click', showInfo);
     barMarkers.push(marker);
+    bounds.extend(place.location);
 
-    // Card
-    const card = document.createElement('div');
-    card.className = 'result-card';
-    card.innerHTML = `
-      <div class="card-icon">🍹</div>
-      <div class="card-body">
-        <div class="card-name">${escHtml(name)}</div>
-        <div class="card-meta">
-          <span class="card-distance">${dist}</span>
-          <span class="card-type">${escHtml(type)}</span>
-        </div>
-        <a class="card-directions"
-           href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}"
-           target="_blank" rel="noopener">
-          ↗ Get directions
-        </a>
-      </div>
-    `;
+    const card = renderCard(result);
     card.addEventListener('click', (e) => {
       if (e.target.closest('.card-directions')) return;
-      map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
-      map.flyTo([lat, lon], 17, { animate: true, duration: 1 });
-      marker.openPopup();
+      map.getDiv().scrollIntoView({ behavior: 'smooth', block: 'center' });
+      map.setZoom(17);
+      map.panTo(place.location);
+      showInfo();
     });
-
-    resultsList.appendChild(card);
+    resultsList.append(card);
   });
 
-  const bounds = L.latLngBounds([[userLat, userLon], ...places.map(p => [p.lat, p.lon])]);
-  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+  map.fitBounds(bounds, 40);
 }
 
-function escHtml(str) {
-  return str.replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-
-// ── Main locate flow ──────────────────────────────────────────────────────────
+// ── Main flow ─────────────────────────────────────────────────────────────────
 async function locate() {
-  if (searching) return;
   setLoading(true);
+  clearResults();
   setStatus('Getting your location…');
 
-  let coords;
+  let center;
   try {
-    coords = await new Promise((resolve, reject) => {
+    const { coords } = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
         enableHighAccuracy: true,
         timeout: 10000,
       });
     });
-  } catch (err) {
+    center = { lat: coords.latitude, lng: coords.longitude };
+  } catch {
     setStatus('Could not get your location. Please allow location access and try again.', true);
     setLoading(false);
     return;
   }
 
-  const { latitude: lat, longitude: lon } = coords.coords;
-  const radius = Number(radiusSelect.value);
+  if (userMarker) userMarker.map = null;
+  userMarker = addMarker(center, '📍', 'You are here');
+  map.setCenter(center);
+  map.setZoom(14);
 
-  // Place user marker and zoom
-  if (userMarker) map.removeLayer(userMarker);
-  userMarker = L.marker([lat, lon], { icon: userIcon }).addTo(map);
-  userMarker.bindPopup('<strong>You are here 📍</strong>').openPopup();
-  map.flyTo([lat, lon], 15, { animate: true, duration: 1.2 });
-
-  setStatus('Searching for bars and cocktail spots…');
-
-  let places;
+  setStatus('Searching for piña coladas…');
   try {
-    places = await fetchNearbyBars(lat, lon, radius);
+    const results = await searchPlaces(center, Number(radiusSelect.value));
+    renderResults(results, center);
+    setStatus(results.length > 0
+      ? `Found ${results.length} spot${results.length !== 1 ? 's' : ''} — time for a Piña Colada! 🍹`
+      : 'No spots found. Try increasing the search radius.');
   } catch (err) {
-    setStatus('The bar search is busy or unreachable. Wait a minute and try again, or pick a smaller radius.', true);
-    setLoading(false);
-    return;
+    console.error(err);
+    setStatus(`Google search failed. Check that Places API (New) is enabled and today's search limit isn't used up. (${err.message})`, true);
   }
-
-  // Attach distances
-  places.forEach(p => {
-    p._dist = haversineMeters(lat, lon, p.lat, p.lon);
-  });
-
-  const count = places.length;
-  setStatus(count > 0
-    ? `Found ${count} spot${count !== 1 ? 's' : ''} — time for a Piña Colada! 🍹`
-    : 'No spots found. Try increasing the search radius.');
-
-  renderResults(places, lat, lon);
   setLoading(false);
 }
 
-// ── Event listeners ───────────────────────────────────────────────────────────
-locateBtn.addEventListener('click', locate);
-
-// Check geolocation support on load
-if (!navigator.geolocation) {
-  setStatus('Your browser does not support geolocation.', true);
+async function start() {
   locateBtn.disabled = true;
+  if (!GOOGLE_MAPS_API_KEY) {
+    setStatus('Almost ready! Add your Google Maps key to config.js to switch the app on.', true);
+    return;
+  }
+  try {
+    await loadGoogleMaps();
+  } catch {
+    setStatus('Google Maps could not load. Check your internet connection and refresh the page.', true);
+    return;
+  }
+  map = new google.maps.Map(document.getElementById('map'), {
+    center: { lat: 20, lng: 0 },
+    zoom: 2,
+    mapId: 'DEMO_MAP_ID', // advanced markers need a map ID; Google provides this one
+    streetViewControl: false,
+    mapTypeControl: false,
+  });
+  infoWindow = new google.maps.InfoWindow();
+  locateBtn.disabled = keyRejected;
 }
+
+locateBtn.addEventListener('click', locate);
+start();

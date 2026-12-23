@@ -6,7 +6,6 @@
   <title>PinaColocator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -44,7 +43,7 @@
       </div>
       <button id="locate-btn" class="locate-btn">
         <span class="btn-icon">📍</span>
-        <span id="btn-label">Find Piña Coladas Near Me!</span>
+        <span>Find Piña Coladas Near Me!</span>
       </button>
       <p id="status-msg" class="status-msg"></p>
     </section>
@@ -58,17 +57,17 @@
     <section class="results-section">
       <h2 id="results-title" class="results-title hidden">Tropical Spots Found 🍹</h2>
       <div id="results-list" class="results-list"></div>
-      <p id="no-results" class="no-results hidden">No bars found nearby. Try a larger radius!</p>
+      <p id="no-results" class="no-results hidden">No piña coladas found nearby. Try a larger radius!</p>
     </section>
 
   </main>
 
   <!-- FOOTER -->
   <footer class="footer">
-    <p>Made with 🍹 &amp; sunshine &bull; Powered by <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a></p>
+    <p>Made with 🍹 &amp; sunshine &bull; Powered by Google Maps</p>
   </footer>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
