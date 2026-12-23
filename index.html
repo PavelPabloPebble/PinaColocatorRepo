@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
 
@@ -93,12 +93,13 @@
     <div class="content">
       <section class="map-section" aria-label="Map">
         <div id="map"></div>
+        <p id="map-hint" class="map-hint hidden">Tap the map to place a pin</p>
       </section>
 
       <section class="results-section" aria-label="Results">
         <h2 id="results-title" class="results-title hidden">Closest first</h2>
         <div id="results-list" class="results-list"></div>
-        <p id="empty-hint" class="empty-hint">Type a place or tap <strong>Near me</strong>, and your spots will show up here.</p>
+        <p id="empty-hint" class="empty-hint">Type a place, tap <strong>Near me</strong>, or place a pin on the map. Your spots will show up here.</p>
         <p id="no-results" class="empty-hint hidden">No piña coladas here. Try a larger distance or another place.</p>
       </section>
     </div>
@@ -110,6 +111,6 @@
   </footer>
 
   <script src="config.js"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

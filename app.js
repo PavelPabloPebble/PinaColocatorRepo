@@ -8,6 +8,7 @@ const noResults    = document.getElementById('no-results');
 const placeForm    = document.getElementById('place-form');
 const placeInput   = document.getElementById('place-input');
 const suggestions  = document.getElementById('suggestions');
+const mapHint      = document.getElementById('map-hint');
 const emptyHint    = document.getElementById('empty-hint');
 const placeBtn     = document.getElementById('place-btn');
 const radiusSelect = document.getElementById('radius-select');
@@ -18,6 +19,7 @@ const MAX_RESULTS = 20; // Google's limit per search
 let map;
 let infoWindow;
 let centerMarker = null;
+let droppedPin = null;
 let barMarkers = [];
 let activeItems = [];
 let keyRejected = false;
@@ -111,6 +113,7 @@ function setActive(...nodes) {
 }
 
 function openInfo(marker, title, detail) {
+  removeDroppedPin();
   const box = el('div', 'map-info');
   box.append(el('strong', '', title));
   if (detail) box.append(el('div', '', detail));
@@ -168,6 +171,7 @@ function clearResults() {
   barMarkers.forEach(m => { m.map = null; });
   barMarkers = [];
   infoWindow.close();
+  removeDroppedPin();
   resultsTitle.classList.add('hidden');
   noResults.classList.add('hidden');
   emptyHint.classList.add('hidden');
@@ -326,6 +330,28 @@ async function findSuggestedPlace(prediction, name) {
   return asCenter(place, name);
 }
 
+function removeDroppedPin() {
+  if (droppedPin) droppedPin.map = null;
+  droppedPin = null;
+}
+
+function dropPin(latLng) {
+  if (locateBtn.disabled) return;
+  const center = { lat: latLng.lat(), lng: latLng.lng() };
+  removeDroppedPin();
+  mapHint.classList.add('hidden');
+  droppedPin = addMarker(center, '📍', 'Your pin', 'is-center');
+
+  const button = el('button', 'btn btn-primary', 'Find piña coladas here');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    placeInput.value = '';
+    runSearch(async () => ({ center, title: 'Your pin', near: 'your pin' }));
+  });
+  infoWindow.setContent(button);
+  infoWindow.open({ map, anchor: droppedPin });
+}
+
 function asCenter(place, name) {
   return { center: { lat: place.location.lat(), lng: place.location.lng() }, title: name, near: name };
 }
@@ -444,8 +470,12 @@ async function start() {
     mapId: 'DEMO_MAP_ID', // advanced markers need a map ID; Google provides this one
     streetViewControl: false,
     mapTypeControl: false,
+    clickableIcons: false, // so a tap on a shop or landmark places a pin too
   });
   infoWindow = new google.maps.InfoWindow();
+  infoWindow.addListener('closeclick', removeDroppedPin);
+  map.addListener('click', e => dropPin(e.latLng));
+  mapHint.classList.remove('hidden');
   setButtonsDisabled(keyRejected);
 }
 

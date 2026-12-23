@@ -127,7 +127,19 @@ button, input, select { font: inherit; color: inherit; }
   gap: 1.25rem;
 }
 
-.map-section { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+.map-section { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+.map-hint {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: .4rem .8rem;
+  border-radius: 20px;
+  background: var(--lagoon);
+  color: var(--foam);
+  font-size: .92rem;
+  font-weight: 800;
+  pointer-events: none;
+}
 #map { height: 600px; background: #cfe6df; }
 
 .map-marker {
