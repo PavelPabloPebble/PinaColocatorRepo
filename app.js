@@ -7,6 +7,8 @@ const resultsTitle = document.getElementById('results-title');
 const noResults    = document.getElementById('no-results');
 const placeForm    = document.getElementById('place-form');
 const placeInput   = document.getElementById('place-input');
+const suggestions  = document.getElementById('suggestions');
+const emptyHint    = document.getElementById('empty-hint');
 const placeBtn     = document.getElementById('place-btn');
 const radiusSelect = document.getElementById('radius-select');
 
@@ -17,6 +19,7 @@ let map;
 let infoWindow;
 let centerMarker = null;
 let barMarkers = [];
+let activeItems = [];
 let keyRejected = false;
 
 // An error whose message is ready to show as is
@@ -35,9 +38,7 @@ function setButtonsDisabled(disabled) {
 
 function setLoading(loading) {
   setButtonsDisabled(loading || keyRejected);
-  locateBtn.innerHTML = loading
-    ? '<span class="spinner"></span><span>Searching…</span>'
-    : '<span class="btn-icon">📍</span><span>Find Piña Coladas Near Me!</span>';
+  placeBtn.textContent = loading ? 'Searching…' : 'Search';
 }
 
 function haversineMeters(lat1, lon1, lat2, lon2) {
@@ -93,14 +94,20 @@ window.gm_authFailure = () => {
   setStatus('Google refused the key. Check that billing is on, Maps JavaScript API is enabled, and the key allows this website address.', true);
 };
 
-function addMarker(position, emoji, title) {
+function addMarker(position, label, title, className = '') {
   return new google.maps.marker.AdvancedMarkerElement({
     map,
     position,
     title,
-    content: el('div', 'map-marker', emoji),
+    content: el('div', `map-marker ${className}`, label),
     gmpClickable: true,
   });
+}
+
+function setActive(...nodes) {
+  activeItems.forEach(node => node.classList.remove('is-active'));
+  activeItems = nodes;
+  activeItems.forEach(node => node.classList.add('is-active'));
 }
 
 function openInfo(marker, title, detail) {
@@ -163,9 +170,10 @@ function clearResults() {
   infoWindow.close();
   resultsTitle.classList.add('hidden');
   noResults.classList.add('hidden');
+  emptyHint.classList.add('hidden');
 }
 
-function renderCard({ place, name, distance, isOpen }) {
+function renderCard({ place, name, distance, isOpen }, number) {
   const meta = el('div', 'card-meta');
   meta.append(el('span', 'card-distance', formatDistance(distance)));
   if (place.primaryTypeDisplayName) meta.append(el('span', 'card-type', place.primaryTypeDisplayName));
@@ -184,9 +192,11 @@ function renderCard({ place, name, distance, isOpen }) {
   directions.rel = 'noopener';
 
   const body = el('div', 'card-body');
-  body.append(el('div', 'card-name', name), meta, directions);
+  const title = el('button', 'card-name', name);
+  title.type = 'button';
+  body.append(title, meta, directions);
   const card = el('div', 'result-card');
-  card.append(el('div', 'card-icon', '🍹'), body);
+  card.append(el('div', 'card-number', number), body);
   return card;
 }
 
@@ -200,21 +210,27 @@ function renderResults(results, center) {
   const bounds = new google.maps.LatLngBounds();
   bounds.extend(center);
 
-  results.forEach(result => {
+  results.forEach((result, i) => {
     const { place, name, distance } = result;
-    const marker = addMarker(place.location, '🍹', name);
-    const showInfo = () => openInfo(marker, name, `${formatDistance(distance)} away`);
-    marker.addEventListener('gmp-click', showInfo);
+    const marker = addMarker(place.location, `🍹 ${i + 1}`, name);
+    const card = renderCard(result, i + 1);
+    const select = () => {
+      setActive(marker.content, card);
+      openInfo(marker, name, `${formatDistance(distance)} away`);
+    };
     barMarkers.push(marker);
     bounds.extend(place.location);
 
-    const card = renderCard(result);
+    marker.addEventListener('gmp-click', () => {
+      select();
+      resultsList.scrollTo({ top: card.offsetTop - resultsList.offsetTop, behavior: 'smooth' });
+    });
     card.addEventListener('click', (e) => {
       if (e.target.closest('.card-directions')) return;
-      map.getDiv().scrollIntoView({ behavior: 'smooth', block: 'center' });
+      map.getDiv().scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       map.setZoom(17);
       map.panTo(place.location);
-      showInfo();
+      select();
     });
     resultsList.append(card);
   });
@@ -225,12 +241,13 @@ function renderResults(results, center) {
 // ── Main flow ─────────────────────────────────────────────────────────────────
 async function runSearch(findCenter) {
   setLoading(true);
+  closeSuggestions();
   clearResults();
   try {
     const { center, title, near } = await findCenter();
 
     if (centerMarker) centerMarker.map = null;
-    centerMarker = addMarker(center, '📍', title);
+    centerMarker = addMarker(center, '📍', title, 'is-center');
     map.setCenter(center);
     map.setZoom(14);
 
@@ -271,13 +288,119 @@ async function findTypedPlace(text) {
     fields: ['location', 'formattedAddress'],
     maxResultCount: 1,
   });
-  const place = places[0];
-  if (!place?.location) {
+  if (!places[0]?.location) {
     throw new UserError(`Could not find “${text}”. Check the spelling or add the country.`);
   }
-  const name = place.formattedAddress || text;
+  return asCenter(places[0], places[0].formattedAddress || text);
+}
+
+async function findSuggestedPlace(prediction, name) {
+  setStatus(`Looking up “${name}”…`);
+  const place = prediction.toPlace();
+  await place.fetchFields({ fields: ['location'] });
+  if (!place.location) throw new UserError(`Could not find “${name}” on the map. Try another suggestion.`);
+  return asCenter(place, name);
+}
+
+function asCenter(place, name) {
   return { center: { lat: place.location.lat(), lng: place.location.lng() }, title: name, near: name };
 }
+
+// ── Suggestions while typing ──────────────────────────────────────────────────
+let suggestTimer;
+let suggestRequest = 0; // lets a slow, outdated answer be ignored
+let sessionToken = null; // Google bills one lookup's keystrokes together
+let highlighted = -1;
+
+function closeSuggestions() {
+  clearTimeout(suggestTimer);
+  suggestRequest++;
+  highlighted = -1;
+  suggestions.replaceChildren();
+  suggestions.classList.add('hidden');
+  placeInput.setAttribute('aria-expanded', 'false');
+  placeInput.removeAttribute('aria-activedescendant');
+}
+
+function highlight(index) {
+  const items = [...suggestions.children];
+  highlighted = (index + items.length) % items.length;
+  items.forEach((item, i) => item.setAttribute('aria-selected', String(i === highlighted)));
+  placeInput.setAttribute('aria-activedescendant', items[highlighted].id);
+}
+
+function choosePrediction(prediction) {
+  const name = prediction.text.text;
+  placeInput.value = name;
+  sessionToken = null;
+  closeSuggestions();
+  runSearch(() => findSuggestedPlace(prediction, name));
+}
+
+async function suggestPlaces(text) {
+  const request = ++suggestRequest;
+  sessionToken ??= new google.maps.places.AutocompleteSessionToken();
+  let found;
+  try {
+    ({ suggestions: found } = await google.maps.places.AutocompleteSuggestion
+      .fetchAutocompleteSuggestions({ input: text, sessionToken }));
+  } catch (err) {
+    console.error(err); // typing a full place name and pressing Search still works
+    return;
+  }
+  if (request !== suggestRequest) return;
+
+  const predictions = found.map(s => s.placePrediction).filter(Boolean);
+  closeSuggestions();
+  if (predictions.length === 0) return;
+
+  predictions.forEach((prediction, i) => {
+    const item = el('li', '');
+    item.id = `suggestion-${i}`;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
+    item.append(el('span', 'suggestion-main', (prediction.mainText ?? prediction.text).text));
+    if (prediction.secondaryText) {
+      item.append(el('span', 'suggestion-detail', prediction.secondaryText.text));
+    }
+    item.addEventListener('mousedown', e => e.preventDefault()); // keep the list open until the click lands
+    item.addEventListener('click', () => choosePrediction(prediction));
+    suggestions.append(item);
+  });
+  suggestions.classList.remove('hidden');
+  placeInput.setAttribute('aria-expanded', 'true');
+}
+
+placeInput.addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const text = placeInput.value.trim();
+  if (text.length < 2 || !map || keyRejected) {
+    closeSuggestions();
+    return;
+  }
+  suggestTimer = setTimeout(() => suggestPlaces(text), 250);
+});
+
+placeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeSuggestions();
+    return;
+  }
+  const items = suggestions.children;
+  if (items.length === 0) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    highlight(highlighted + 1);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    highlight(highlighted < 0 ? items.length - 1 : highlighted - 1);
+  } else if (e.key === 'Enter' && highlighted >= 0) {
+    e.preventDefault();
+    items[highlighted].click();
+  }
+});
+
+placeInput.addEventListener('blur', closeSuggestions);
 
 async function start() {
   setButtonsDisabled(true);
@@ -305,6 +428,8 @@ async function start() {
 locateBtn.addEventListener('click', () => runSearch(findMyLocation));
 placeForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (placeBtn.disabled) return;
+  closeSuggestions();
   const text = placeInput.value.trim();
   if (text) runSearch(() => findTypedPlace(text));
 });

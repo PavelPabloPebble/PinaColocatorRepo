@@ -3,77 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d4b48" />
   <title>PinaColocator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍍</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
 
-  <!-- HEADER -->
-  <header class="header">
-    <div class="header-inner">
-      <div class="logo">
-        <span class="logo-icon">🍍</span>
-        <span class="logo-text">PinaColocator</span>
+  <header class="hero">
+    <div class="hero-inner">
+      <div>
+        <h1 class="logo">PinaColocator</h1>
+        <p class="tagline">Find a piña colada near you, or anywhere you're headed.</p>
       </div>
-      <p class="tagline">Find your nearest Piña Colada</p>
-    </div>
-    <div class="wave-bottom">
-      <svg viewBox="0 0 1440 60" preserveAspectRatio="none"><path d="M0,30 C360,60 1080,0 1440,30 L1440,60 L0,60 Z" fill="#fff8e7"/></svg>
+      <svg class="hero-art" viewBox="0 0 260 240" aria-hidden="true">
+        <circle cx="150" cy="130" r="100" fill="#ffc53d"/>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M150 74 172 14 198 20" stroke="#f2603c" stroke-width="8"/>
+        </g>
+        <path d="M92 40c-22-8-40 0-48 14 16-4 28 0 34 8-20 0-32 12-34 28 14-14 28-16 40-10Z" fill="#1f8a68"/>
+        <path d="M84 62h34l-6 40H94Z" fill="#e59a1c" transform="rotate(-14 101 82)"/>
+        <path d="M98 78h104c4 34-6 58-24 74-8 7-10 14-10 22v26h-36v-26c0-8-2-15-10-22-18-16-28-40-24-74Z" fill="#fffdf6"/>
+        <path d="M104 98h92c0 24-9 40-23 51-6 5-9 9-11 15h-24c-2-6-5-10-11-15-14-11-23-27-23-51Z" fill="#ffe9a8"/>
+        <path d="M94 78c0-14 14-22 26-16 6-14 28-16 36-4 12-8 30-2 32 10 10-2 18 4 18 10Z" fill="#fff"/>
+        <ellipse cx="150" cy="204" rx="42" ry="9" fill="#fffdf6"/>
+        <circle cx="188" cy="62" r="12" fill="#d93a3a"/>
+        <path d="M188 51c2-12 8-18 18-22" stroke="#1f8a68" stroke-width="3" fill="none"/>
+      </svg>
     </div>
   </header>
 
-  <!-- MAIN -->
   <main class="main">
 
-    <!-- SEARCH PANEL -->
-    <section class="search-panel">
-      <div class="radius-row">
-        <label for="radius-select">Search within</label>
-        <select id="radius-select">
-          <option value="500">500 m</option>
-          <option value="1000">1 km</option>
-          <option value="2000">2 km</option>
-          <option value="5000" selected>5 km</option>
-          <option value="10000">10 km</option>
-          <option value="20000">20 km</option>
-          <option value="50000">50 km</option>
-        </select>
-      </div>
-      <button id="locate-btn" class="locate-btn">
-        <span class="btn-icon">📍</span>
-        <span>Find Piña Coladas Near Me!</span>
-      </button>
-      <p class="or-divider">or search somewhere else</p>
-      <form id="place-form" class="place-form">
-        <input id="place-input" type="text" required maxlength="200"
-               placeholder="City, address or landmark" aria-label="City, address or landmark" />
-        <button id="place-btn" type="submit">Search</button>
+    <section class="search-panel" aria-label="Search">
+      <form id="place-form" class="place-form" autocomplete="off">
+        <div class="place-field">
+          <input id="place-input" type="text" required maxlength="200"
+                 placeholder="City, address or landmark" aria-label="City, address or landmark"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions" />
+          <ul id="suggestions" class="suggestions hidden" role="listbox" aria-label="Suggested places"></ul>
+        </div>
+        <label class="radius">
+          <span>Within</span>
+          <select id="radius-select">
+            <option value="500">500 m</option>
+            <option value="1000">1 km</option>
+            <option value="2000">2 km</option>
+            <option value="5000" selected>5 km</option>
+            <option value="10000">10 km</option>
+            <option value="20000">20 km</option>
+            <option value="50000">50 km</option>
+          </select>
+        </label>
+        <button id="place-btn" class="btn btn-primary" type="submit">Search</button>
+        <button id="locate-btn" class="btn btn-near" type="button">📍 Near me</button>
       </form>
-      <p id="status-msg" class="status-msg"></p>
+      <p id="status-msg" class="status-msg" role="status"></p>
     </section>
 
-    <!-- MAP -->
-    <section class="map-section">
-      <div id="map"></div>
-    </section>
+    <div class="content">
+      <section class="map-section" aria-label="Map">
+        <div id="map"></div>
+      </section>
 
-    <!-- RESULTS -->
-    <section class="results-section">
-      <h2 id="results-title" class="results-title hidden">Tropical Spots Found 🍹</h2>
-      <div id="results-list" class="results-list"></div>
-      <p id="no-results" class="no-results hidden">No piña coladas found nearby. Try a larger radius!</p>
-    </section>
+      <section class="results-section" aria-label="Results">
+        <h2 id="results-title" class="results-title hidden">Closest first</h2>
+        <div id="results-list" class="results-list"></div>
+        <p id="empty-hint" class="empty-hint">Type a place or tap <strong>Near me</strong>, and your spots will show up here.</p>
+        <p id="no-results" class="empty-hint hidden">No piña coladas here. Try a larger distance or another place.</p>
+      </section>
+    </div>
 
   </main>
 
-  <!-- FOOTER -->
   <footer class="footer">
-    <p>Made with 🍹 &amp; sunshine &bull; Powered by Google Maps</p>
+    <p>Powered by Google Maps. Call ahead to check a place serves piña coladas.</p>
   </footer>
 
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
