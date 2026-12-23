@@ -13,7 +13,6 @@ const placeBtn     = document.getElementById('place-btn');
 const radiusSelect = document.getElementById('radius-select');
 
 const SEARCH_TEXT = 'piña colada cocktails';
-const RATING_PARTS = ['🍍', '🥥', '🧊', '🍒', '🍹'];
 const MAX_RESULTS = 20; // Google's limit per search
 
 let map;
@@ -174,19 +173,27 @@ function clearResults() {
   emptyHint.classList.add('hidden');
 }
 
+function coladaIcon(kind) {
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('class', 'colada');
+  const use = document.createElementNS(svgNs, 'use');
+  use.setAttribute('href', `#colada-${kind}`);
+  svg.append(use);
+  return svg;
+}
+
 function renderRating(rating, count) {
-  const parts = el('span', 'rating-parts');
-  parts.setAttribute('role', 'img');
-  parts.setAttribute('aria-label', `Rated ${rating} out of 5`);
-  RATING_PARTS.forEach((emoji, i) => {
-    const filled = Math.min(Math.max(rating - i, 0), 1);
-    const part = el('span', 'rating-part');
-    part.dataset.part = emoji;
-    part.style.setProperty('--empty', `${Math.round((1 - filled) * 100)}%`);
-    parts.append(part);
-  });
+  const coladas = Math.round(rating * 2) / 2;
+  const glasses = el('span', 'coladas');
+  glasses.setAttribute('role', 'img');
+  glasses.setAttribute('aria-label', `${coladas} out of 5 piña coladas`);
+  for (let i = 0; i < 5; i++) {
+    const left = coladas - i;
+    glasses.append(coladaIcon(left >= 1 ? 'full' : left > 0 ? 'half' : 'empty'));
+  }
   const box = el('span', 'rating');
-  box.append(parts, ` ${rating} (${count})`);
+  box.append(glasses, `${rating} (${count})`);
   return box;
 }
 

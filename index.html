@@ -9,9 +9,35 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
+
+  <!-- Rating drinks: full, half and empty -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <path id="glass-shape" d="M5 10h14c.6 5.5-1.3 8.5-4.3 11-1.3 1.1-1.7 2-1.7 3.500V28h-2v-3.500c0-1.5-.4-2.4-1.7-3.5-3-2.5-4.9-5.5-4.3-11Z"/>
+      <path id="glass-outline" d="M5 10h14c.6 5.5-1.3 8.5-4.3 11-1.3 1.1-1.7 2-1.7 3.500V29h4.5-11H11v-4.500c0-1.5-.4-2.4-1.7-3.5-3-2.5-4.9-5.5-4.3-11Z" fill="none" stroke="#12383a" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <clipPath id="half-level"><rect x="0" y="15.5" width="24" height="7"/></clipPath>
+      <clipPath id="full-level"><rect x="0" y="9" width="24" height="13.5"/></clipPath>
+    </defs>
+    <symbol id="colada-full" viewBox="0 0 24 32">
+      <path d="M13 9 15.5 1.5 19 2.5" fill="none" stroke="#f2603c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1.5 5.5 8 4 7 11Z" fill="#ffc53d" stroke="#c9801a" stroke-linejoin="round"/>
+      <use href="#glass-shape" fill="#ffd35c" clip-path="url(#full-level)"/>
+      <path d="M4.5 10.500c-.5-2.5 2-3.7 3.8-2.700C9 5.8 12.5 5.5 13.7 7.400c2-1 4 0 4 1.3 1.5-.3 2.3.7 1.8 1.800Z" fill="#fff" stroke="#12383a" stroke-width="1.2" stroke-linejoin="round"/>
+      <circle cx="18.5" cy="6.5" r="2.3" fill="#d93a3a"/>
+      <use href="#glass-outline"/>
+    </symbol>
+    <symbol id="colada-half" viewBox="0 0 24 32">
+      <path d="M11.5 20 17.5 2.5 21 3.5" fill="none" stroke="#f2603c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#glass-shape" fill="#ffd35c" clip-path="url(#half-level)"/>
+      <use href="#glass-outline"/>
+    </symbol>
+    <symbol id="colada-empty" viewBox="0 0 24 32">
+      <use href="#glass-outline" opacity=".22"/>
+    </symbol>
+  </svg>
 
   <header class="hero">
     <div class="hero-inner">
@@ -84,6 +110,6 @@
   </footer>
 
   <script src="config.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
