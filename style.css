@@ -192,6 +192,15 @@ button, input, select { font: inherit; color: inherit; }
 }
 .card-meta { display: flex; flex-wrap: wrap; gap: .1rem .8rem; margin: .25rem 0; font-size: .9rem; color: var(--muted); }
 .card-distance { font-weight: 800; color: var(--ink); }
+.rating { white-space: nowrap; }
+.rating-part { position: relative; display: inline-block; margin-right: 1px; }
+.rating-part::before { content: attr(data-part); filter: grayscale(1); opacity: .3; }
+.rating-part::after {
+  content: attr(data-part);
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 var(--empty) 0 0);
+}
 .card-open   { font-weight: 800; color: var(--leaf); }
 .card-closed { font-weight: 800; color: #a12a12; }
 .card-directions { font-size: .92rem; font-weight: 800; color: var(--coral); }

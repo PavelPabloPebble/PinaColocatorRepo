@@ -13,6 +13,7 @@ const placeBtn     = document.getElementById('place-btn');
 const radiusSelect = document.getElementById('radius-select');
 
 const SEARCH_TEXT = 'piña colada cocktails';
+const RATING_PARTS = ['🍍', '🥥', '🧊', '🍒', '🍹'];
 const MAX_RESULTS = 20; // Google's limit per search
 
 let map;
@@ -173,11 +174,27 @@ function clearResults() {
   emptyHint.classList.add('hidden');
 }
 
+function renderRating(rating, count) {
+  const parts = el('span', 'rating-parts');
+  parts.setAttribute('role', 'img');
+  parts.setAttribute('aria-label', `Rated ${rating} out of 5`);
+  RATING_PARTS.forEach((emoji, i) => {
+    const filled = Math.min(Math.max(rating - i, 0), 1);
+    const part = el('span', 'rating-part');
+    part.dataset.part = emoji;
+    part.style.setProperty('--empty', `${Math.round((1 - filled) * 100)}%`);
+    parts.append(part);
+  });
+  const box = el('span', 'rating');
+  box.append(parts, ` ${rating} (${count})`);
+  return box;
+}
+
 function renderCard({ place, name, distance, isOpen }, number) {
   const meta = el('div', 'card-meta');
   meta.append(el('span', 'card-distance', formatDistance(distance)));
   if (place.primaryTypeDisplayName) meta.append(el('span', 'card-type', place.primaryTypeDisplayName));
-  if (place.rating) meta.append(el('span', '', `⭐ ${place.rating} (${place.userRatingCount})`));
+  if (place.rating) meta.append(renderRating(place.rating, place.userRatingCount));
   if (isOpen !== undefined) {
     meta.append(el('span', isOpen ? 'card-open' : 'card-closed', isOpen ? 'Open now' : 'Closed now'));
   }
