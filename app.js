@@ -114,10 +114,8 @@ function setActive(...nodes) {
 
 function openInfo(marker, title, detail) {
   removeDroppedPin();
-  const box = el('div', 'map-info');
-  box.append(el('strong', '', title));
-  if (detail) box.append(el('div', '', detail));
-  infoWindow.setContent(box);
+  infoWindow.setHeaderContent(el('strong', 'map-info-title', title));
+  infoWindow.setContent(el('div', 'map-info', detail));
   infoWindow.open({ map, anchor: marker });
 }
 
@@ -340,16 +338,28 @@ function dropPin(latLng) {
   const center = { lat: latLng.lat(), lng: latLng.lng() };
   removeDroppedPin();
   mapHint.classList.add('hidden');
-  droppedPin = addMarker(center, '📍', 'Your pin', 'is-center');
-
-  const button = el('button', 'btn btn-primary', 'Find piña coladas here');
-  button.type = 'button';
-  button.addEventListener('click', () => {
+  infoWindow.close();
+  droppedPin = addMarker(center, '', 'Find piña coladas here', 'is-center');
+  droppedPin.content.append(el('span', 'pin-label', 'Find piña coladas here'), '📍');
+  droppedPin.addEventListener('gmp-click', () => {
     placeInput.value = '';
     runSearch(async () => ({ center, title: 'Your pin', near: 'your pin' }));
   });
-  infoWindow.setContent(button);
-  infoWindow.open({ map, anchor: droppedPin });
+  keepPinLabelInView(center);
+}
+
+// Nudges the map when a pin lands so close to an edge that its label would be cut off
+function keepPinLabelInView({ lat, lng }) {
+  const { north, south, east, west } = map.getBounds().toJSON();
+  const { clientWidth: width, clientHeight: height } = map.getDiv();
+  const wrap = degrees => (degrees + 360) % 360;
+  const x = width * wrap(lng - west) / (wrap(east - west) || 360);
+  const y = height * (north - lat) / (north - south);
+  const sideRoom = 120;
+  const topRoom = 100;
+  const dx = Math.min(0, x - sideRoom) + Math.max(0, x - (width - sideRoom));
+  const dy = Math.min(0, y - topRoom);
+  if (dx || dy) map.panBy(dx, dy);
 }
 
 function asCenter(place, name) {
@@ -473,7 +483,6 @@ async function start() {
     clickableIcons: false, // so a tap on a shop or landmark places a pin too
   });
   infoWindow = new google.maps.InfoWindow();
-  infoWindow.addListener('closeclick', removeDroppedPin);
   map.addListener('click', e => dropPin(e.latLng));
   mapHint.classList.remove('hidden');
   setButtonsDisabled(keyRejected);
