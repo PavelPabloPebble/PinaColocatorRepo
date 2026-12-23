@@ -106,7 +106,7 @@ async function fetchNearbyBars(lat, lon, radiusMeters) {
   const query = `
     [out:json][timeout:20];
     (
-      node["amenity"~"bar|pub|nightclub"](around:${radiusMeters},${lat},${lon});
+      node["amenity"~"^(bar|pub|nightclub)$"](around:${radiusMeters},${lat},${lon});
       node["amenity"="restaurant"]["cuisine"~"cocktail|tropical|caribbean",i](around:${radiusMeters},${lat},${lon});
       node["amenity"="cafe"]["drink:cocktail"="yes"](around:${radiusMeters},${lat},${lon});
     );
@@ -150,7 +150,7 @@ function renderResults(places, userLat, userLon) {
 
     // Map marker
     const marker = L.marker([lat, lon], { icon: barIcon }).addTo(map);
-    marker.bindPopup(`<strong>${name}</strong><br>${dist} away`);
+    marker.bindPopup(`<strong>${escHtml(name)}</strong><br>${dist} away`);
     barMarkers.push(marker);
 
     // Card
@@ -173,12 +173,16 @@ function renderResults(places, userLat, userLon) {
     `;
     card.addEventListener('click', (e) => {
       if (e.target.closest('.card-directions')) return;
+      map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
       map.flyTo([lat, lon], 17, { animate: true, duration: 1 });
       marker.openPopup();
     });
 
     resultsList.appendChild(card);
   });
+
+  const bounds = L.latLngBounds([[userLat, userLon], ...places.map(p => [p.lat, p.lon])]);
+  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
 }
 
 function escHtml(str) {
